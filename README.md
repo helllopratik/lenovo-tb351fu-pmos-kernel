@@ -393,6 +393,10 @@ Audio is entirely **AP-side ALSA/ASoC + PipeWire**:
   Their sources and build script live in `deploy/modules/audio/`, and
   `deploy/update_modules_payload.sh` refreshes `deploy/modules.tar.xz` after
   each kernel build so the installer always ships matching modules.
+  `pmos-audio-pd.service` loads them before `sysinit.target`; the installer
+  enables that unit under `sysinit.target.wants`, not `multi-user.target.wants`,
+  so the audio domain and I2S3 MCLK tree are ready before PipeWire opens the
+  PCM.
 - The headphone-jack watcher is a **user** service
   (`deploy/services/user/pmos-jack-profile.service`). It must run inside the
   graphical session to reach the per-user PipeWire-Pulse socket; the old
@@ -405,6 +409,13 @@ Audio is entirely **AP-side ALSA/ASoC + PipeWire**:
   PulseAudio clients with `Connection refused`.
 - `failed to set tdm slot` messages during profile changes are harmless on
   this machine driver; playback still completes.
+- Speaker playback is **DL1 → crossbar → I2S3 → 8× AW88395**. `DL12_4CH_EN`
+  (`AFE_DL12_CON0` bit 11) puts DL12 into 4-channel mode, whose CH3/CH4 are
+  aliased onto `I_DL1_CH1`/`I_DL1_CH2` (crossbar lines 5/6). The MT6789 boot
+  firmware leaves that bit set, so an idle DL12 silences DL1 while DL2 and DL3
+  keep working. The AFE driver clears the bit at probe and on runtime resume
+  (`mt8186-afe-pcm.c`); do not remove that workaround without re-testing on
+  hardware.
 
 ---
 

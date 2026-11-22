@@ -67,6 +67,13 @@ PulseAudio is never started. Every installation therefore gets:
   session and drives the PipeWire-Pulse card profile when headphones are
   plugged or unplugged.
 
+Speaker playback is **DL1 → crossbar → I2S3 → 8× AW88395**. The MT6789 boot
+firmware leaves `DL12_4CH_EN` (`AFE_DL12_CON0` bit 11) set; DL12 4-channel mode
+aliases its CH3/CH4 onto DL1's crossbar lines 5/6, which silences DL1 while
+DL2 and DL3 still work. The shipped kernel clears the bit at AFE probe and on
+runtime resume, so a fresh install boots with working speakers. Do not
+downgrade `images/boot_b.img` to a build older than 2026-11-22.
+
 Audio output is verified with `speaker-test -D pulse -c 2 -t sine -f 440 -l 1`
 after the migration and a restart of `pipewire`, `wireplumber` and
 `pipewire-pulse` in the user session.

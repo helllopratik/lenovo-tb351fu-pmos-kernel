@@ -1,0 +1,16 @@
+[Unit]
+Description=Early MT6789 audio power domain and I2S3 MCLK
+DefaultDependencies=no
+After=systemd-modules-load.service
+Before=sysinit.target
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=-/usr/sbin/insmod /usr/lib/modules/extra/mt6789_audio_pd.ko
+ExecStart=-/usr/sbin/insmod /usr/lib/modules/extra/mt6789_i2s3_mclk.ko
+
+[Install]
+WantedBy=sysinit.target

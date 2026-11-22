@@ -2796,6 +2796,17 @@ static int mt8186_afe_runtime_resume(struct device *dev)
 			regmap_update_bits(afe->regmap, normal_mode_regs[i], BIT(5), BIT(5));
 	}
 
+	/*
+	 * DL12 4-channel mode reuses DL1's input lines (I_DL12_CH3/CH4 are
+	 * aliases of I_DL1_CH1/CH2).  The MT6789 boot firmware leaves this
+	 * bit set, which silently steals DL1's channels and makes the
+	 * DL1 -> I2S3 path output silence.  Keep it off unless a real
+	 * 4-channel DL12 stream enabled it in hw_params.
+	 */
+	if (!afe->memif[MT8186_MEMIF_DL12].substream)
+		regmap_update_bits(afe->regmap, AFE_DL12_CON0,
+				   DL12_4CH_EN_MASK_SFT, 0);
+
 skip_regmap:
 	return 0;
 }
@@ -2975,6 +2986,13 @@ static int mt8186_afe_pcm_dev_probe(struct platform_device *pdev)
 		ret = PTR_ERR(afe->regmap);
 		goto err_pm_disable;
 	}
+
+	/*
+	 * DL12 4-channel mode reuses DL1's input lines.  Clear the reset
+	 * default here as well so the regmap cache starts with it off.
+	 */
+	regmap_update_bits(afe->regmap, AFE_DL12_CON0,
+			   DL12_4CH_EN_MASK_SFT, 0);
 
 	/* others */
 	afe->mtk_afe_hardware = &mt8186_afe_hardware;
