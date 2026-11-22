@@ -1,0 +1,17 @@
+[Unit]
+Description=Bluetooth OBEX file transfer service (auto-accept)
+After=dbus.service
+
+[Service]
+Type=dbus
+BusName=org.bluez.obex
+# Phosh has no OBEX authorization agent, so incoming Object Push requests
+# would otherwise be rejected.  Auto-accept them into ~/Downloads.
+ExecStartPre=/bin/mkdir -p %h/Downloads
+# This image installs obexd under /usr/lib/bluetooth, not /usr/libexec.
+ExecStart=/usr/lib/bluetooth/obexd -n -a -r %h/Downloads
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

@@ -4,7 +4,8 @@
 #
 # The payload keeps every existing vendor module and adds the MT6789 audio
 # helpers, the Panfrost GPU stack, the MFG power helper, the SCP sensor
-# bridge, and the vendor charger stack + charge-cap/OTG helpers.  It also
+# bridge, the Bluetooth RFCOMM/HIDP profile modules, and the vendor charger
+# stack + charge-cap/OTG helpers.  It also
 # replaces the stock vendor hf_manager.ko with the patched build: the stock
 # binary uses Android task_struct offsets and NULL-derefs in
 # hf_client_create() on this kernel, which turns the sensor bring-up into a
@@ -96,7 +97,10 @@ for module in \
     "$OUT_DIR/drivers/gpu/drm/panfrost/panfrost.ko" \
     "$OUT_DIR/drivers/gpu/drm/scheduler/gpu-sched.ko" \
     "$MFG_DIR/mt6789_mfg_pd.ko" \
-    "$SENSOR_DIR/pmos_sensor_bridge.ko"
+    "$SENSOR_DIR/pmos_sensor_bridge.ko" \
+    "$OUT_DIR/net/bluetooth/bluetooth.ko" \
+    "$OUT_DIR/net/bluetooth/rfcomm/rfcomm.ko" \
+    "$OUT_DIR/net/bluetooth/hidp/hidp.ko"
 do
     copy_module "$module"
 done
@@ -126,6 +130,7 @@ mv -f "$NEW_PAYLOAD" "$PAYLOAD"
 for module in \
     mt6789_audio_pd.ko mt6789_i2s3_mclk.ko hf_manager.ko \
     panfrost.ko gpu-sched.ko mt6789_mfg_pd.ko pmos_sensor_bridge.ko \
+    bluetooth.ko rfcomm.ko hidp.ko \
     charger/charger_class.ko charger/sc8989x_charger.ko \
     charger/pmos_charge_cap.ko charger/pmos_otg_vbus.ko
 do

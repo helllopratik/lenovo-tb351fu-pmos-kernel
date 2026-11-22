@@ -68,9 +68,11 @@ NO_FLASH=1 ./build_and_flash_pmos.sh   # package only; writes ../artifacts
 ./deploy/update_modules_payload.sh
 ```
 
-The payload must contain 34 modules, including the GPU trio
+The payload must contain 36 modules, including the GPU trio
 (`panfrost.ko`, `gpu-sched.ko`, `mt6789_mfg_pd.ko`),
-`pmos_sensor_bridge.ko`, and the charger stack under `charger/`
+`pmos_sensor_bridge.ko`, the Bluetooth protocol modules
+(`bluetooth.ko`, `rfcomm.ko`, `hidp.ko`), and the charger stack under
+`charger/`
 (`charger_class.ko`, `sc8989x_charger.ko`, `pmos_charge_cap.ko`,
 `pmos_otg_vbus.ko`, plus the `pmos_chg_stub`/`dev-info`/`adapter_class`/
 `mtk_charger_algorithm_class`/`mt6375` helpers). GNSS

@@ -34,6 +34,19 @@ registered, so `init_charger.sh` retries the load for up to 10 seconds.  Before
 this retry existed, a probe-order race made the module fail once at boot and
 left OTG VBUS unavailable until it was loaded by hand.
 
+## Hardware verification (stock Android, 2026-11-21)
+
+The port itself is dual-role and the CC/VBUS hardware works.  Stock Android
+(slot A) logged a Kingston DataTraveler 120 (`0951:1623`) enumerating as a
+USB host device on `/dev/bus/usb/001/002` in DFP/source/host mode, then the
+tablet reconnecting to the PC as UFP/sink/device at high speed.  Android's
+`UsbPortManager` reports `supportedModes=dual` and both
+`source:host`/`sink:device` role combinations.
+
+pmOS exposes the same controller through the mainline MUSB driver
+(`mediatek,mt6789-usb20`) and the `usb_role` class, but the Type-C policy is
+manual because the MT6375 TCPC driver is not available in the mainline tree.
+
 ## Automatic role detection is not available yet
 
 The MT6375 Type-C TCPC/charger driver loads but fails its device-ID check on

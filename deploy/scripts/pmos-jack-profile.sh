@@ -178,9 +178,18 @@ while :; do
         continue
     fi
 
-    numid=$(amixer -c 0 controls 2>/dev/null |
-        sed -n "s/^numid=\([0-9]*\),iface=CARD,name='Headset Jack'$/\1/p" |
-        head -n 1)
+    # The mt8186-mt6366 machine driver registers the output jack as
+    # "Headphone Jack".  The old lookup used "Headset Jack", a control that
+    # does not exist on this card, so the watcher always read jack=off and
+    # never switched to the headphone/AUX path.  Keep "Headset Jack" as a
+    # fallback for other machine drivers.
+    numid=""
+    for jack_name in "Headphone Jack" "Headset Jack"; do
+        numid=$(amixer -c 0 controls 2>/dev/null |
+            sed -n "s/^numid=\([0-9]*\),iface=CARD,name='$jack_name'$/\1/p" |
+            head -n 1)
+        [ -n "$numid" ] && break
+    done
 
     val=""
     if [ -n "$numid" ]; then

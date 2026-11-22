@@ -580,7 +580,9 @@ def check_audio_display_helpers() -> str:
     jack = paths["deploy"] / "scripts" / "pmos-jack-profile.sh"
     guard = paths["deploy"] / "scripts" / "pmos-display-guard.py"
     migrate = paths["deploy"] / "scripts" / "pmos-audio-backend-migrate.sh"
-    if not (jack.is_file() and guard.is_file() and migrate.is_file()):
+    audio_pd = paths["deploy"] / "services" / "pmos-audio-pd.service"
+    if not (jack.is_file() and guard.is_file() and migrate.is_file()
+            and audio_pd.is_file()):
         return "SKIP: helper scripts not found"
 
     for script in (jack, migrate):
@@ -589,6 +591,23 @@ def check_audio_display_helpers() -> str:
         assert proc.returncode == 0, f"{script}: {proc.stderr.strip()}"
     compile(guard.read_text(), str(guard), "exec")
 
+    audio_pd_text = audio_pd.read_text()
+    # The MT6789 audio power domain and I2S3 MCLK tree must be up before
+    # PipeWire opens the PCM; a multi-user-only symlink starts them too late.
+    assert "Before=sysinit.target" in audio_pd_text
+    assert "WantedBy=sysinit.target" in audio_pd_text
+    assert "mt6789_audio_pd.ko" in audio_pd_text
+    assert "mt6789_i2s3_mclk.ko" in audio_pd_text
+
+    rootfs = paths["common"] / "install_pmos_rootfs.sh"
+    assert rootfs.is_file(), rootfs
+    rootfs_text = rootfs.read_text()
+    # The installer must honor each unit's WantedBy= target.  The old loop
+    # linked every service into multi-user.target.wants and lost sysinit
+    # ordering even when the unit itself declared WantedBy=sysinit.target.
+    assert "s/^WantedBy=//p" in rootfs_text
+    assert "$target.wants" in rootfs_text
+
     jack_text = jack.read_text()
     # module-alsa-card appends .N after a profile switch; matching only the
     # bare name made the watcher reset the card in a loop.
@@ -596,6 +615,10 @@ def check_audio_display_helpers() -> str:
     assert "sink_name()" in jack_text and "sink_id()" in jack_text
     assert "ensure_default()" in jack_text
     assert "pactl set-default-sink" in jack_text
+    # The machine driver exposes "Headphone Jack", not "Headset Jack"; the
+    # old name made the watcher read jack=off forever and never route AUX.
+    assert "Headphone Jack" in jack_text
+    assert 'for jack_name in "Headphone Jack" "Headset Jack"' in jack_text
 
     guard_text = guard.read_text()
     # The installer account is not necessarily "user"/10000.
@@ -616,7 +639,8 @@ def check_audio_display_helpers() -> str:
             < migrate_text.index("start pipewire-pulse.service"))
 
     return ("suffixed-sink matching, default-sink follow, logind session "
-            "discovery, DPMS-off blanking, and PipeWire-Pulse socket order")
+            "discovery, DPMS-off blanking, PipeWire-Pulse socket order, and "
+            "sysinit-ordered MT6789 audio modules")
 
 
 def check_repo_paths() -> str:

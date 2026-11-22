@@ -53,7 +53,7 @@ Android. It uses the tablet's existing A/B slots instead of repartitioning UFS:
 | Touch | Working. Novatek NT36523 TDDI over SPI2, interrupt-driven. |
 | Stylus | Working. AES pen pressure/tilt at 90 Hz; Lenovo Tab Pen Plus BLE gestures via `pmos-pen-daemon`. |
 | Audio | Working on the AP side: ALSA/ASoC + PipeWire (PulseAudio API), MT6366 + AW88395 amplifiers, UCM2 profiles. |
-| Wi-Fi / Bluetooth | Working through the MediaTek CONSYS vendor modules and firmware. |
+| Wi-Fi / Bluetooth | Working through the MediaTek CONSYS vendor modules/firmware. A2DP source/sink, AVRCP, HFP/RFCOMM, HIDP and OBEX receive are wired; tablet→PC A2DP still needs a host-side A2DP sink. |
 | GNSS | Working. Vendor `mnld` feeds a filtered NMEA socket to GeoClue. |
 | Storage | Internal shared storage, read-only Android views, microSD and USB via udisks2/Nautilus. |
 | Charging | Charge-limit GUI, 50–99 % or full, default 80 %, 5 % hysteresis. |
@@ -433,7 +433,10 @@ The USB gadget provides CDC-NCM/RNDIS Ethernet plus a CDC-ACM console:
   bring-up on a trusted host only.
 - Wi-Fi and Bluetooth use the MediaTek CONSYS vendor modules/firmware. Keep the
   module load order from `deploy/scripts/init_wifi_sensors.sh` and
-  `init_bt.sh`; the CONSYS power/reset sequence is fragile.
+  `init_bt.sh`; the CONSYS power/reset sequence is fragile. `rfcomm.ko` and
+  `hidp.ko` are required for HFP/OBEX and Bluetooth input, the adapter identity
+  comes from `deploy/configs/bluetooth-main.conf`, and
+  `pmos-obex.service` auto-accepts incoming Object Push into `~/Downloads`.
 
 ---
 

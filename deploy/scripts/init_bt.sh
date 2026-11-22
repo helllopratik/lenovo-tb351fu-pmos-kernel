@@ -11,8 +11,10 @@ pkill -9 -f btbridge.py 2>/dev/null || true
 sleep 0.2
 
 # 2. Ensure dependency modules are loaded in strict dependency order:
-#    bluetooth.ko MUST be loaded BEFORE btbcm, btqca, and hci_uart!
-for mod in bluetooth pwrseq-core btbcm btqca hci_uart bt_drv_connac1x; do
+#    bluetooth.ko MUST be loaded BEFORE btbcm, btqca, hci_uart, rfcomm and
+#    hidp.  RFCOMM is required for HFP and OBEX file transfer; HIDP is
+#    required for Bluetooth keyboards/mice.
+for mod in bluetooth rfcomm hidp pwrseq-core btbcm btqca hci_uart bt_drv_connac1x; do
     mod_sys=$(echo "$mod" | tr - _)
     if [ ! -d "/sys/module/$mod_sys" ]; then
         if [ -f "/lib/modules/extra/$mod.ko" ]; then

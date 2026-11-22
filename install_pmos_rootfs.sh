@@ -1374,12 +1374,20 @@ fi
 # Copy root scripts
 cp -a "$DEPLOY_DIR/root_scripts/"* "$PAYLOAD_DIR/root/"
 
-# Copy systemd services and wire symlinks
+# Copy systemd services and enable them in the target each unit declares.
+# In particular, pmos-audio-pd.service is WantedBy=sysinit.target and must be
+# ordered before sysinit so the MT6789 audio power domain and I2S3 MCLK tree
+# are up before PipeWire opens the PCM.  Linking every unit into
+# multi-user.target.wants loses that ordering.
 for s in "$DEPLOY_DIR/services/"*.service; do
   [ -f "$s" ] || continue
   sname=$(basename "$s")
   cp "$s" "$PAYLOAD_DIR/etc/systemd/system/$sname"
-  ln -sf "/etc/systemd/system/$sname" "$PAYLOAD_DIR/etc/systemd/system/multi-user.target.wants/$sname"
+  target=$(sed -n 's/^WantedBy=//p' "$s" | tail -n 1 | tr -d '[:space:]')
+  [ -n "$target" ] || target=multi-user.target
+  mkdir -p "$PAYLOAD_DIR/etc/systemd/system/$target.wants"
+  ln -sf "/etc/systemd/system/$sname" \
+    "$PAYLOAD_DIR/etc/systemd/system/$target.wants/$sname"
 done
 
 # SSH must be available on first boot so the device can be reached without
@@ -1434,6 +1442,11 @@ if [ ! -f "$PAYLOAD_DIR/etc/pmos-charge-cap.conf" ]; then
      "$PAYLOAD_DIR/etc/pmos-charge-cap.conf"
   chmod 644 "$PAYLOAD_DIR/etc/pmos-charge-cap.conf"
 fi
+# Stock-like Bluetooth identity and always-discoverable pairing window, so
+# the tablet is recognizable and OBEX file transfer works without racing the
+# BlueZ default 180 s timeout.
+mkdir -p "$PAYLOAD_DIR/etc/bluetooth"
+cp "$DEPLOY_DIR/configs/bluetooth-main.conf" "$PAYLOAD_DIR/etc/bluetooth/main.conf"
 cp "$DEPLOY_DIR/configs/70-touchscreen-pen.rules" "$PAYLOAD_DIR/etc/udev/rules.d/"
 cp "$DEPLOY_DIR/configs/phoc.ini" "$PAYLOAD_DIR/etc/phosh/phoc.ini"
 cp "$DEPLOY_DIR/configs/99-panic.conf" "$PAYLOAD_DIR/etc/sysctl.d/99-panic.conf"

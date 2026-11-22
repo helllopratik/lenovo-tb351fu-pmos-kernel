@@ -390,7 +390,8 @@ Both helpers are built from `common/deploy/modules/audio/` and included in
 | `mt6789_audio_pd.ko` | `e1179305876e095634854d610e66d4689aea74aa3493e4b46879aa7473747ee2` |
 | `mt6789_i2s3_mclk.ko` | `712f3e379fe65243afdad1e8a67e6002258765daaecef3997663c9e7147c2f64` |
 
-They are loaded in this order by `init_wifi_sensors.sh`:
+They are loaded in this order by `pmos-audio-pd.service` before
+`sysinit.target` (with `init_wifi_sensors.sh` as an idempotent fallback):
 
 ```sh
 insmod /lib/modules/extra/mt6789_audio_pd.ko
@@ -636,3 +637,112 @@ the password twice without echo, and printed
 `Account: promptuser (only a SHA-512 crypt hash leaves the host)`. That run was
 stopped during host-side payload preparation before any device staging; the
 temporary host tree was removed and `/data/pmos` was untouched.
+
+## 15. Bluetooth A2DP/OPP and Jack-Profile Fixes (2026-11-22)
+
+This round fixed the Bluetooth bridge framing, restored the RFCOMM/HIDP
+protocol modules, made the adapter identity match stock Android, added OBEX
+auto-accept, and corrected the headphone-jack control lookup. Device:
+TB351FU on slot B, kernel
+`6.12.23-android16-5-gd2c91f0c3b11-4k-g9cfa397996e7-dirty #417`.
+
+### H4 framing in `btbridge.py`
+
+The old bridge copied fixed 512-byte chunks from the pty to `/dev/stpbt`.
+`/dev/stpbt` treats every `write()` as one complete STP/HCI packet, so a
+612-byte A2DP ACL packet arrived as 512 + 100 bytes and the firmware parsed
+the tail as a new packet. The stock HCI snoop shows a maximum record of 617
+bytes (612-byte ACL payload plus the 5-byte H4/ACL header), confirming the
+problem.
+
+`deploy/root_scripts/btbridge.py` now:
+
+- parses H4 Command/ACL/SCO/Event/ISO lengths,
+- buffers partial packets from the pty,
+- writes exactly one complete HCI packet per `/dev/stpbt` write,
+- handles short writes and `EINTR`/`EAGAIN`,
+- keeps the pty/`btattach` topology and SIGTERM cleanup.
+
+Verified with A2DP to `94:88:69:29:50:22`: **25,000 packets sent,
+`max=681`, no WMT/STP assert**. This is the same speaker that stock Android
+drove with SBC 44.1 kHz/16-bit/stereo, so the codec path is equivalent.
+
+### RFCOMM and HIDP modules
+
+`deploy/scripts/init_bt.sh` now loads:
+
+```
+bluetooth rfcomm hidp pwrseq-core btbcm btqca hci_uart bt_drv_connac1x
+```
+
+`rfcomm.ko` is required for HFP and OBEX; `hidp.ko` is required for Bluetooth
+keyboards/mice. `bluetooth.ko` still loads first. `deploy/modules.tar.xz` now
+contains **36 modules**, including `rfcomm.ko` and `hidp.ko`; `bluetooth.ko`
+was already present.
+
+### Adapter identity
+
+`deploy/configs/bluetooth-main.conf` sets the stock identity:
+
+```
+[General]
+Name = Lenovo Tab Plus
+Class = 0x5e020c
+DiscoverableTimeout = 0
+PairableTimeout = 0
+```
+
+The name is also set through `/etc/machine-info`. Stock Android's host-side
+class observation was `0x5e020c`; before this change the host saw
+`0x007c020c`.
+
+### OBEX / Object Push
+
+`deploy/services/user/pmos-obex.service` runs
+`/usr/lib/bluetooth/obexd -n -a -r %h/Downloads` as a per-user service.
+Phosh has no OBEX authorization agent, so `-a` is required for incoming
+pushes. `install_pmos_rootfs.sh` now honors each unit's `WantedBy=` target
+instead of forcing every service into `multi-user.target.wants`.
+
+Verified: host -> pmOS 48-byte transfer completed 48/48 bytes. Host -> stock
+Android was verified separately (16/16 bytes, explicit Accept). Tablet ->
+host OPP is still blocked by a host-side `org.bluez.obex` name conflict
+(`obexd_recv.log`: `Name already in use`, `manager_init failed`).
+
+### Jack-profile control name
+
+`deploy/scripts/pmos-jack-profile.sh` now looks for `Headphone Jack` first and
+keeps `Headset Jack` as a fallback. The old code only looked for
+`Headset Jack`, a control that does not exist on the current card, so the
+watcher always read `jack=off` and never switched to the headphone/AUX
+profile. It also suspends/reopens the headphone PCM after a switch so
+PipeWire does not keep the old profile's stream open.
+
+### What is still not verified
+
+- **Aux playback with wired headphones** is still unverified. The live DT has
+  no ACCDET/headset-codec wiring and `CONFIG_SND_SOC_MT6359_ACCDET` is not
+  set. Stock DT does contain `mt6358-accdet` (`status = "okay"`), so the
+  hardware wiring exists; a kernel/DT change is required and awaits explicit
+  approval plus a headset to test.
+- **Tablet -> PC A2DP** is blocked by the host-side BlueZ A2DP sink
+  registration, not by the tablet bridge. The host card
+  `bluez_card.00_00_46_67_61_01` disappeared after the reboot.
+- **Tablet -> host OPP** awaits the D-Bus activation override for
+  `org.bluez.obex`.
+- **Stock OPP send** from the tablet was not exercised.
+
+### Validation run
+
+```
+bash -n install_pmos_rootfs.sh
+bash -n deploy/scripts/init_bt.sh
+bash -n deploy/scripts/pmos-jack-profile.sh
+bash -n deploy/scripts/pmos-session-guard.sh
+python3 -m py_compile deploy/root_scripts/btbridge.py
+PYTHONPATH=installer python3 -m tb351fu_installer --self-test
+git diff --check
+```
+
+The self-test reports **17 passed, 0 failed, 0 skipped**, including the
+sysinit-ordered MT6789 audio modules and the `Headphone Jack` lookup.
